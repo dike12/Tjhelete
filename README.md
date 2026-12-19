@@ -1,5 +1,7 @@
 # Tjhelete
 
+[![CI](https://github.com/dike12/Tjhelete/actions/workflows/ci.yml/badge.svg)](https://github.com/dike12/Tjhelete/actions/workflows/ci.yml)
+
 **Self-hosted, privacy-first personal financial ledger, two-way receipt reconciliation engine, and zero-based budgeting PWA.**
 
 Tjhelete eliminates the tradeoff between sharing banking credentials with third-party aggregators and maintaining brittle spreadsheets. Drop in CSV/OFX exports from Canadian banks and snap or share receipts (photos and digital Uber Eats PDFs) from your phone—Tjhelete reconciles receipts against cleared bank rows automatically, pairs cross-account transfers and waived fees, and tracks every cent against custom **28th–27th billing cycles** with a **1-cycle income lag**.
