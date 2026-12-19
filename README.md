@@ -1,6 +1,12 @@
 # Tjhelete
 
-[![CI](https://github.com/dike12/Tjhelete/actions/workflows/ci.yml/badge.svg)](https://github.com/dike12/Tjhelete/actions/workflows/ci.yml)
+[![CI](https://github.com/dike12/Tjhelete/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dike12/Tjhelete/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/dike12/Tjhelete/badges/coverage.json)](https://github.com/dike12/Tjhelete/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/dike12/Tjhelete/badges/tests.json)](docs/TEST_MATRIX.md)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![TypeScript Strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](frontend/tsconfig.json)
+[![PWA Ready](https://img.shields.io/badge/PWA-installable-10B981)](frontend/public/manifest.webmanifest)
+[![Last Commit](https://img.shields.io/github/last-commit/dike12/Tjhelete)](https://github.com/dike12/Tjhelete/commits/main)
 
 **Self-hosted, privacy-first personal financial ledger, two-way receipt reconciliation engine, and zero-based budgeting PWA.**
 
