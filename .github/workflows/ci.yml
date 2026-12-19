@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches-ignore: ["badges"]
   pull_request:
     branches: ["main"]
 
@@ -47,7 +47,8 @@ jobs:
       - name: Extract coverage & test metrics
         id: metrics
         run: |
-          python - <<'PY'
+          set -euo pipefail
+          python3 - <<'PY'
           import json
           import os
           import xml.etree.ElementTree as ET
@@ -117,7 +118,8 @@ jobs:
           COV_PCT: ${{ needs.backend.outputs.coverage_pct }}
           TESTS_PASSED: ${{ needs.backend.outputs.tests_passed }}
         run: |
-          python - <<'PY'
+          set -euo pipefail
+          python3 - <<'PY'
           import json
           import os
           from pathlib import Path
