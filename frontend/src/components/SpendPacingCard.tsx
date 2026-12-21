@@ -717,7 +717,7 @@ export function SpendPacingCard({
                 sourceCents={sankey.sourceCents}
                 sourceLabel={sankey.hasPriorIncome ? "Prior Income" : "Cycle Outflow"}
                 nodes={sankey.nodes}
-                hoveredId={hoveredSankeyId}
+                hoveredId={expanded && !isFull ? null : hoveredSankeyId}
                 onHover={setHoveredSankeyId}
                 expanded={isFull}
                 onRequestExpand={!isFull ? () => setExpanded(true) : undefined}
@@ -982,6 +982,7 @@ function SankeyFlowChart({
           style={{ minWidth: expanded ? "640px" : undefined }}
           role="img"
           aria-label="Cycle cash-flow Sankey diagram"
+          onMouseLeave={() => onHover(null)}
         >
           {/* Left source bar */}
           <rect
@@ -1023,13 +1024,20 @@ function SankeyFlowChart({
               <g
                 key={node.id}
                 onMouseEnter={() => onHover(node.id)}
-                onMouseLeave={() => onHover(null)}
                 style={{
                   cursor: "pointer",
                   opacity: dimmed ? 0.28 : 1,
                   transition: "opacity 160ms",
                 }}
               >
+                {/* Solid gap-free hit target behind bar + two-line label so hover never flickers */}
+                <rect
+                  x={dstBarX - 4}
+                  y={Math.max(0, yDstTop - gap / 2)}
+                  width={W - dstBarX + 4}
+                  height={h + gap}
+                  fill="transparent"
+                />
                 <path
                   d={`M ${srcEdgeX} ${ySrcMid.toFixed(1)} C ${cp1X.toFixed(1)} ${ySrcMid.toFixed(1)}, ${cp2X.toFixed(1)} ${yDstMid.toFixed(1)}, ${dstBarX} ${yDstMid.toFixed(1)}`}
                   stroke={node.color}
@@ -1085,33 +1093,41 @@ function SankeyFlowChart({
         </div>
       )}
 
-      {/* Hover Inspector Bar */}
-      {hovered && (
-        <div className="rounded-xl border border-white/[0.06] bg-[#0B0E14] px-3.5 py-2 flex items-center justify-between gap-2 text-xs tabular-nums">
-          <span className="flex items-center gap-2 text-slate-200 min-w-0">
-            <span
-              className="h-2 w-2 rounded-full shrink-0"
-              style={{ backgroundColor: hovered.color }}
-            />
-            <strong className="shrink-0">{hovered.label}</strong>
-            <span className="text-slate-500 truncate">· {hovered.subtitle}</span>
+      {/* Fixed-height Hover Inspector Bar (never mounts/unmounts so layout never shifts) */}
+      <div className="min-h-[38px] rounded-xl border border-white/[0.06] bg-[#0B0E14] px-3.5 py-2 flex items-center justify-between gap-2 text-xs tabular-nums">
+        {hovered ? (
+          <>
+            <span className="flex items-center gap-2 text-slate-200 min-w-0">
+              <span
+                className="h-2 w-2 rounded-full shrink-0"
+                style={{ backgroundColor: hovered.color }}
+              />
+              <strong className="shrink-0">{hovered.label}</strong>
+              <span className="text-slate-500 truncate">· {hovered.subtitle}</span>
+            </span>
+            <span className="font-semibold text-slate-100 shrink-0">
+              {formatCents(hovered.amountCents)} ({hovered.pct}%)
+            </span>
+          </>
+        ) : (
+          <span className="text-slate-500">
+            Hover any flow or category group to highlight its share of {sourceLabel.toLowerCase()}.
           </span>
-          <span className="font-semibold text-slate-100 shrink-0">
-            {formatCents(hovered.amountCents)} ({hovered.pct}%)
-          </span>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Full-Screen Detailed Breakdown Grid */}
       {expanded && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-white/[0.06]">
+        <div
+          onMouseLeave={() => onHover(null)}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-white/[0.06]"
+        >
           {nodes.map((n) => {
             const isHovered = hoveredId === n.id;
             return (
               <div
                 key={n.id}
                 onMouseEnter={() => onHover(n.id)}
-                onMouseLeave={() => onHover(null)}
                 className={`rounded-xl border p-3 transition-colors tabular-nums ${
                   isHovered
                     ? "border-white/[0.2] bg-white/[0.04]"
