@@ -1,6 +1,6 @@
 # Tjhelete Test Matrix
 
-This document maps every automated verification check in **Tjhelete** across its 6-layer real-SQLite backend test suite (**87** collected `pytest` cases) and its strict TypeScript/Vite frontend build gate.
+This document maps every automated verification check in **Tjhelete** across its 6-layer real-SQLite backend test suite (**89** collected `pytest` cases), its strict TypeScript/Vite frontend build gate, and its GitHub Actions CI pipeline.
 
 ---
 
@@ -21,11 +21,11 @@ This document maps every automated verification check in **Tjhelete** across its
 | :--- | :--- | :--- | :---: | :--- |
 | **Layer 1** | SQLite schema, migrations & `CHECK` constraints (V1–V4) | `tests/test_db_constraints.py` | 11 | Corrupted signs, illegal state-machine combinations, broken receipt/upload math, duplicate keys, invalid institutions/card suffixes/targets/splits |
 | **Layer 2** | Cycle math, money/text utils, CRUD, CIBC/Amex/Scotia/TD/OFX parsers, download/export & idempotency | `tests/test_cycle.py`, `tests/test_parsers.py` | 32 | 28th–27th off-by-one dates, float rounding drift, Amex 3-col & 14-col parsing, Scotia/TD/generic formats, overlapping weekly CSV duplicates, raw/categorized exports |
-| **Layer 3** | Bidirectional reconciliation, hard blocks, refunds, multi-bank liquid transfers & rollbacks | `tests/test_reconciliation.py`, `tests/test_refunds_transfers.py` | 11 | Silent wrong-card/FX/overrun merges, twin double-matching, `NULL`-account theft, dangling queue pointers, unpaired Scotia/CIBC/TD transfers, e-Transfer false refunds |
+| **Layer 3** | Bidirectional reconciliation, hard blocks, refunds, waived fees, multi-bank liquid transfers & rollbacks | `tests/test_reconciliation.py`, `tests/test_refunds_transfers.py` | 12 | Silent wrong-card/FX/overrun merges, twin double-matching, `NULL`-account theft, dangling queue pointers, unpaired Scotia/CIBC/TD transfers, e-Transfer false refunds, `$0.00` waived-fee false uncategorized alerts |
 | **Layer 4** | Receipt OCR/PDF extraction, Clairic adapters, confirmation, date/merchant renaming & error logging | `tests/test_receipts.py` | 13 | Side effects during `/extract`, broken OCR math persistence, PDF-to-PNG rendering, deterministic digital Uber Eats PDF parsing, ungrouped deductions/adjustments, readable archive filenames, opaque 500s |
-| **Layer 5** | Full V1 multi-account E2E lifecycle, exact rollback snapshot & SPA serving | `tests/test_e2e_lifecycle.py`, `tests/test_spa.py` | 2 | Multi-week rollup drift, non-lossless statement rollback, `/api` vs. SPA route collisions |
+| **Layer 5** | Full V1 multi-account E2E lifecycle, exact rollback snapshot, SPA serving & PWA headers | `tests/test_e2e_lifecycle.py`, `tests/test_spa.py` | 3 | Multi-week rollup drift, non-lossless statement rollback, `/api` vs. SPA route collisions, stale PWA SW/manifest caching, broken `/share-target` fallback |
 | **Layer 6** | V2 Zero-Based Budgeting, live migrations, opening balances, splits, payee rules, 12-cycle Annual Plan & E2E cash conservation | `tests/test_v2_migration_and_opening.py`, `tests/test_v2_zbb_envelopes.py`, `tests/test_v2_splits_and_rules.py`, `tests/test_v2_annual_plan.py`, `tests/test_v2_e2e_conservation.py` | 18 | Live V1->V2->V4 upgrade data loss, cutover fence leaks, lagged-income distortion, credit card reserve shortfalls, penny-rounding drift in receipt splits, Annual Plan leaking into real cash |
-| **Frontend Gate** | Strict TypeScript & production bundle | `frontend/` (`tsc --noEmit`, `vite build`) | 2 checks | API contract drift (`types.ts` vs. `schemas.py`), unused vars/params, broken asset builds |
+| **Frontend Gate** | Strict TypeScript & chunked Vite production bundle | `frontend/` (`tsc --noEmit`, `vite build`) | 2 checks | API contract drift (`types.ts` vs. `schemas.py`), unused vars/params, Recharts/vendor chunk regressions, broken asset builds |
 
 ---
 
@@ -140,6 +140,7 @@ This document maps every automated verification check in **Tjhelete** across its
 | **L3-09** | `test_staggered_chequing_outflow_and_unlabeled_credit_inflow_pair_and_rollback` | Day 1 CIBC Chequing generic debit `-$500` (`expense`) -> Day 3 Amex generic credit `+$500` -> rollback Day 3 | Chequing outflow + credit inflow pair as mutual `transfer`; rollback reverts CIBC row back to `tx_type='expense'` and `related_tx_id=None` + `I-1..I-7` |
 | **L3-10** | `test_scotia_cibc_td_multi_bank_cashflow_and_zbb_conservation` | Full 4-account Canadian flow (`Scotia Chequing`, `Scotia Savings`, `CIBC Chequing`, `TD Emergency Fund`): Payroll `+$2,500` vs same-day Rent `-$2,500`, `MB-TRANSFER`, self `INTERAC E-TRANSFER`, `INTERNET TRANSFER`/`TFR-FR`, `PTS TO:`, friend `INTERAC E-TRANSFER`, TD `INTEREST CREDIT`, plus `PATCH tx_type` override & guardrails | Zero false pairing between payroll & rent; all 3 cross-bank transfers auto-pair; `PTS TO:` classified `transfer`; TD interest classified `income`; friend e-Transfer stays `expense`; `PATCH tx_type` validates sign & protects `opening_balance`; `2026-12` `prior_cycle_actual_income_cents == 251550` + `I-1..I-7`, `Z-1..Z-2` |
 | **L3-11** | `test_interac_deposit_not_misclassified_as_refund_and_liquid_transfer_rollback` | Scotia Chequing `withdrawal Free Interac E-Transfer -$500` followed 5d later by `deposit Free Interac E-Transfer +$300`; paired `-$400` Scotia <-> CIBC e-Transfer rolled back | Incoming e-Transfer stays `income` (NOT falsely linked as `refund`); rolling back CIBC cleanly reverts Scotia's `-$400` from `transfer` back to `expense` (`related_tx_id=None`) + `I-1..I-7`, `Z-1..Z-2` |
+| **L3-12** | `test_waived_bank_fee_linked_refund_excluded_from_uncategorized_warning` | CIBC Chequing same-cycle waived monthly fee (`-$16.95` + `+$16.95` discount) followed by a partial refund (`-$50.00` + `+$20.00`) | Exact `$0.00`-netting linked refund pair excluded from Budget `uncategorized_count`/`uncategorized_cents` (`0`/`0`), while partial refund still reports `2` rows (`-$30.00`) + `I-1..I-7`, `Z-1..Z-2` |
 
 ---
 
@@ -169,6 +170,7 @@ This document maps every automated verification check in **Tjhelete** across its
 | :--- | :--- | :--- | :--- |
 | **L5-01** | `test_full_multi_account_lifecycle_and_exact_week2_rollback_snapshot` | `tests/test_e2e_lifecycle.py` | 4 accounts (CIBC Chequing, CIBC Dividend, Amex Cobalt, Cash Wallet) + cash entry + 5 receipts + Week 1 uploads across all 3 bank accounts -> verifies exact `2026-11` (`-$32.50`) and `2026-12` (`-$204.25` spend, `+$3200.00` income, `$0.00` transfers) rollups and `account_coverage` -> snapshots every row of `transactions`, `receipts`, `transaction_line_items`, `reconciliation_queue` -> uploads overlapping Week 2 (skips 3, auto-merges 1, auto-links partial refund, queues 3, resolves tip merge + invalidates sibling queue item + inserts separate) -> rolls back Week 2 (`DELETE`) -> asserts **exact row-for-row equality** with pre-Week-2 snapshot + `I-1..I-7` |
 | **L5-02** | `test_spa_static_fallback_and_api_404_isolation` | `tests/test_spa.py` | Serves `index.html` on `/` and client route `/reconcile`, serves `/assets/app.js`, and ensures unknown `/api/does-not-exist` still returns JSON `404` |
+| **L5-03** | `test_pwa_manifest_service_worker_headers_and_share_target_fallback` | `tests/test_spa.py` | Verifies `/manifest.webmanifest` (`application/manifest+json`, `no-cache`), `/sw.js` (`javascript`, `no-cache`, `Service-Worker-Allowed: /`), `/` (`no-cache`), and `POST /share-target` (`303` redirect to `/capture`) |
 
 ---
 
@@ -214,7 +216,7 @@ This document maps every automated verification check in **Tjhelete** across its
 
 ---
 
-## 6. API Endpoint Coverage Cross-Reference (All 43 Endpoints)
+## 6. API Endpoint Coverage Cross-Reference (All 47 API Endpoints + PWA/SPA Routes)
 
 | Endpoint | Happy Path Tests | Error / Edge-Case Tests |
 | :--- | :--- | :--- |
@@ -229,7 +231,7 @@ This document maps every automated verification check in **Tjhelete** across its
 | `PUT /api/transactions/{id}/splits` | L6-11, L6-16 | L6-11 (`422` sum & sign mismatch) |
 | `DELETE /api/transactions/{id}/splits` | L6-11 | — |
 | `POST /api/transactions/{id}/splits/from-receipt` | L6-12, L6-16 | L6-12 (proportional remainder rounding) |
-| `POST /api/accounts/{id}/statements` | L2-12..L2-14, L3-01..L3-03, L3-05, L3-07..L3-11, L5-01, L6-03, L6-13, L6-16 | L2-12 (`409` duplicate `file_sha256`), L6-03 (cutover fence) |
+| `POST /api/accounts/{id}/statements` | L2-12..L2-14, L3-01..L3-03, L3-05, L3-07..L3-12, L5-01, L6-03, L6-13, L6-16 | L2-12 (`409` duplicate `file_sha256`), L6-03 (cutover fence) |
 | `GET /api/statements` | L2-12 | — |
 | `GET /api/statements/{upload_id}/transactions` | L2-14, L2-19 | L2-14 (`404` unknown upload) |
 | `GET /api/statements/{upload_id}/download` | L2-19 (verbatim original bytes) | L2-19 (`404` unknown & post-rollback) |
@@ -255,7 +257,7 @@ This document maps every automated verification check in **Tjhelete** across its
 | `GET /api/payee-rules` | L6-13 | — |
 | `POST /api/payee-rules` | L6-13, L6-16 | — |
 | `DELETE /api/payee-rules/{id}` | L6-13 | — |
-| `GET /api/budget/{cycle_key}` | L3-10, L6-02, L6-04, L6-06..L6-08, L6-11, L6-15, L6-16 | — |
+| `GET /api/budget/{cycle_key}` | L3-10, L3-12, L6-02, L6-04, L6-06..L6-08, L6-11, L6-15, L6-16 | — |
 | `PUT /api/budget/{cycle_key}/assignments/{cat_id}` | L6-07, L6-08, L6-11, L6-16 | — |
 | `PUT /api/budget/{cycle_key}/card-reserves/{acc_id}` | L6-07, L6-16 | — |
 | `POST /api/budget/{cycle_key}/move` | L6-07, L6-16 | — |
@@ -265,14 +267,17 @@ This document maps every automated verification check in **Tjhelete** across its
 | `POST /api/budget/{cycle_key}/sweep` | L6-08, L6-16 | — |
 | `GET /api/plan/{year}` | L6-14, L6-15 | — |
 | `PUT /api/plan/cells` | L6-14, L6-15 | — |
+| `GET /{full_path:path}` & `POST /share-target` | L5-02 (SPA fallback, static assets), L5-03 (PWA manifest, SW headers, Web Share Target `303`) | L5-02 (`/api/*` `404` isolation) |
 
 ---
 
-## 7. Frontend & Container Verification Gates
+## 7. Frontend, CI & Container Verification Gates
 
-| Check | Command | What It Verifies |
+| Check | Command / Trigger | What It Verifies |
 | :--- | :--- | :--- |
-| **Backend Full Suite** | `.venv/bin/pytest -v --strict-markers` | All **87** tests across Layers 1–6; 0 failures, 0 skips, 0 warnings |
+| **Backend Full Suite** | `.venv/bin/pytest -v --strict-markers` | All **89** tests across Layers 1–6; 0 failures, 0 skips, 0 warnings |
+| **Backend Coverage** | `.venv/bin/pytest --cov=app --cov-report=term-missing` | Line coverage across `app/` (~87%), exported to CI badge JSON on `main` |
 | **TypeScript Strict Check** | `cd frontend && npm run typecheck` | `tsc --noEmit` with `strict: true`, `noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess` |
-| **Frontend Production Build** | `cd frontend && npm run build` | Clean Vite production bundle into `frontend/dist/` |
+| **Frontend Production Build** | `cd frontend && npm run build` | Clean chunked Vite production bundle (`vendor`, `index`, `charts`) into `frontend/dist/` with 0 warnings |
+| **GitHub Actions CI** | `.github/workflows/ci.yml` (`push` / `pull_request` on `main`) | Runs Backend Tests & Coverage (Python 3.11) + Frontend Typecheck & Build (Node 20), and publishes Shields.io `coverage.json` & `tests.json` to `badges` branch on `main` pushes |
 | **Container Build (Podman)** | `podman compose up -d --build --force-recreate` | Multi-stage Node 20 -> Python 3.11 slim non-root build runs `npm run typecheck && npm run build` during image build |
