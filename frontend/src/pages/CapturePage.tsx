@@ -959,6 +959,7 @@ function ReceiptCaptureFlow() {
 
 function ManualEntryForm() {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
     queryFn: () => api.listAccounts(),
@@ -990,13 +991,21 @@ function ManualEntryForm() {
       }
       setPendingPayload(null);
       setDuplicateCandidates([]);
-      setSuccessMsg(
-        `Saved ${resp.transaction?.merchant_raw ?? "transaction"} (${formatCents(
+      const savedMsg = `Saved ${resp.transaction?.merchant_raw ?? "transaction"} (${formatCents(
+        resp.transaction?.amount_cents ?? 0,
+        resp.transaction?.currency ?? "CAD",
+        true,
+      )}).`;
+      setSuccessMsg(savedMsg);
+      pushToast({
+        message: `Saved ${resp.transaction?.merchant_raw ?? "transaction"}`,
+        detail: formatCents(
           resp.transaction?.amount_cents ?? 0,
           resp.transaction?.currency ?? "CAD",
           true,
-        )}).`,
-      );
+        ),
+        tone: "success",
+      });
       setAmountStr("");
       setMerchantRaw("");
       setNotes("");
@@ -1182,8 +1191,8 @@ function ManualEntryForm() {
 
       {/* Reverse Duplicate Guard Modal */}
       {pendingPayload && duplicateCandidates.length > 0 && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="max-w-lg w-full rounded-xl border border-amber-500/30 bg-[#12161F] p-5 space-y-4">
+        <div className="animate-backdrop-fade fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="animate-panel-fade max-w-lg w-full rounded-2xl border border-amber-500/30 bg-[#12161F] p-5 space-y-4 shadow-2xl">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               <div>

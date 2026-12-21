@@ -2,6 +2,9 @@ import { Fragment, useMemo, useState, type DragEvent, type FormEvent } from "rea
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -23,8 +26,9 @@ import type {
   AccountType,
   Institution,
   StatementUploadSummary,
+  TxType,
 } from "../api/types";
-import { StatusBadge, TxTypeBadge } from "../components/Badges";
+import { StatusDot } from "../components/Badges";
 import {
   formatCents,
   formatIsoDate,
@@ -33,10 +37,21 @@ import {
   todayIso,
 } from "../components/format";
 import { LegendHelpButton } from "../components/BudgetLegendContext";
+import { NumberTicker } from "../components/NumberTicker";
+import { useToast } from "../components/ToastContext";
 import { LEGEND_SECTION_IDS } from "../content/budgetLegend";
+
+const TX_TYPE_LABEL: Record<TxType, { label: string; dot: string }> = {
+  expense: { label: "Expense", dot: "#94A3B8" },
+  refund: { label: "Refund", dot: "#34D399" },
+  income: { label: "Income", dot: "#34D399" },
+  transfer: { label: "Transfer", dot: "#818CF8" },
+  opening_balance: { label: "Starting", dot: "#38BDF8" },
+};
 
 export function StatementsPage() {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [showModal, setShowModal] = useState(false);
   const [editingAccount, setEditingAccount] = useState<AccountResponse | null>(null);
   const [openingBalanceAccount, setOpeningBalanceAccount] = useState<AccountResponse | null>(null);
@@ -44,7 +59,18 @@ export function StatementsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmRollbackId, setConfirmRollbackId] = useState<number | null>(null);
   const [historyAccountFilter, setHistoryAccountFilter] = useState<string>("");
+  const [historySortCol, setHistorySortCol] = useState<"uploaded" | "latest">("uploaded");
+  const [historySortDir, setHistorySortDir] = useState<"asc" | "desc">("desc");
   const [expandedUploadId, setExpandedUploadId] = useState<number | null>(null);
+
+  function toggleHistorySort(col: "uploaded" | "latest") {
+    if (historySortCol === col) {
+      setHistorySortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setHistorySortCol(col);
+      setHistorySortDir("desc");
+    }
+  }
 
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
@@ -62,6 +88,11 @@ export function StatementsPage() {
     onSuccess: (summary) => {
       setErrorMsg(null);
       setLastUpload(summary);
+      pushToast({
+        message: `Imported ${summary.filename}`,
+        detail: `${summary.rows_inserted} inserted · ${summary.rows_merged} merged${summary.rows_queued > 0 ? ` · ${summary.rows_queued} queued` : ""}`,
+        tone: summary.rows_queued > 0 ? "warning" : "success",
+      });
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["statements"] });
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
@@ -81,6 +112,11 @@ export function StatementsPage() {
       setConfirmRollbackId(null);
       setExpandedUploadId(null);
       setLastUpload(null);
+      pushToast({
+        message: "Statement rolled back",
+        detail: "Transactions from that upload were removed cleanly",
+        tone: "info",
+      });
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["statements"] });
       void queryClient.invalidateQueries({ queryKey: ["statement-transactions"] });
@@ -97,8 +133,13 @@ export function StatementsPage() {
   const scopeMutation = useMutation({
     mutationFn: ({ accountId, scope }: { accountId: number; scope: AccountScope }) =>
       api.patchAccount(accountId, { account_scope: scope }),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       setErrorMsg(null);
+      pushToast({
+        message: `Scope set to ${vars.scope === "on_budget" ? "On-Budget" : "Tracking"}`,
+        tone: "success",
+        durationMs: 2400,
+      });
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
@@ -120,10 +161,21 @@ export function StatementsPage() {
   const accounts = accountsQuery.data ?? [];
   const statements = statementsQuery.data ?? [];
   const filteredStatements = useMemo(() => {
-    if (!historyAccountFilter) return statements;
-    const accId = Number(historyAccountFilter);
-    return statements.filter((st) => st.account_id === accId);
-  }, [statements, historyAccountFilter]);
+    const base = historyAccountFilter
+      ? statements.filter((st) => st.account_id === Number(historyAccountFilter))
+      : statements;
+    const mul = historySortDir === "asc" ? 1 : -1;
+    return [...base].sort((a, b) => {
+      if (historySortCol === "latest") {
+        const cmp = (a.statement_max_date ?? "").localeCompare(b.statement_max_date ?? "");
+        if (cmp !== 0) return cmp * mul;
+      } else {
+        const cmp = a.uploaded_at.localeCompare(b.uploaded_at);
+        if (cmp !== 0) return cmp * mul;
+      }
+      return b.upload_id - a.upload_id;
+    });
+  }, [statements, historyAccountFilter, historySortCol, historySortDir]);
 
   return (
     <div className="space-y-6">
@@ -234,7 +286,7 @@ export function StatementsPage() {
                         acc.working_balance_cents < 0 ? "text-slate-100" : "text-emerald-400"
                       }`}
                     >
-                      {formatCents(acc.working_balance_cents, acc.currency)}
+                      <NumberTicker valueCents={acc.working_balance_cents} currency={acc.currency} />
                     </div>
                     {acc.account_type !== "cash" && (
                       <label className="inline-block cursor-pointer text-[11px] font-medium text-emerald-400">
@@ -347,9 +399,65 @@ export function StatementsPage() {
                 <th className="py-3 px-3 w-8" />
                 <th className="py-3 px-4">Account</th>
                 <th className="py-3 px-4">Earliest Tx</th>
-                <th className="py-3 px-4">Latest Tx</th>
+                <th
+                  className="py-3 px-4"
+                  aria-sort={
+                    historySortCol === "latest"
+                      ? historySortDir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleHistorySort("latest")}
+                    className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-200 transition-colors ${
+                      historySortCol === "latest" ? "text-slate-200" : ""
+                    }`}
+                  >
+                    <span>Latest Tx</span>
+                    {historySortCol === "latest" ? (
+                      historySortDir === "asc" ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <ArrowDown className="w-3 h-3 text-emerald-400" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-50" />
+                    )}
+                  </button>
+                </th>
                 <th className="py-3 px-4">File</th>
-                <th className="py-3 px-4">Uploaded</th>
+                <th
+                  className="py-3 px-4"
+                  aria-sort={
+                    historySortCol === "uploaded"
+                      ? historySortDir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleHistorySort("uploaded")}
+                    className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-200 transition-colors ${
+                      historySortCol === "uploaded" ? "text-slate-200" : ""
+                    }`}
+                  >
+                    <span>Uploaded</span>
+                    {historySortCol === "uploaded" ? (
+                      historySortDir === "asc" ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <ArrowDown className="w-3 h-3 text-emerald-400" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-50" />
+                    )}
+                  </button>
+                </th>
                 <th className="py-3 px-4 text-right">Rows (Ins / Mrg / Q / Skip)</th>
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
@@ -566,7 +674,10 @@ function AccountUploadCard({
               account.working_balance_cents < 0 ? "text-rose-400" : "text-emerald-400"
             }`}
           >
-            {formatCents(account.working_balance_cents, account.currency)}
+            <NumberTicker
+              valueCents={account.working_balance_cents}
+              currency={account.currency}
+            />
           </div>
         </div>
       </div>
@@ -676,6 +787,7 @@ function AccountUploadCard({
 
 function AddAccountModal({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [name, setName] = useState("");
   const [institution, setInstitution] = useState<Institution>("cibc");
   const [accountType, setAccountType] = useState<AccountType>("chequing");
@@ -696,11 +808,12 @@ function AddAccountModal({ onClose }: { onClose: () => void }) {
 
   const createMutation = useMutation({
     mutationFn: (payload: AccountCreate) => api.createAccount(payload),
-    onSuccess: () => {
+    onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
+      pushToast({ message: `Added account ${created.name}`, tone: "success" });
       onClose();
     },
     onError: (err: unknown) => {
@@ -744,8 +857,8 @@ function AddAccountModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-      <div className="max-w-md w-full rounded-2xl border border-white/[0.06] bg-[#12161F] p-5 space-y-4">
+    <div className="animate-backdrop-fade fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="animate-panel-fade max-w-md w-full rounded-2xl border border-white/[0.08] bg-[#12161F] p-5 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-100">Add Account</h2>
           <button
@@ -949,6 +1062,7 @@ function SetOpeningBalanceModal({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [amountText, setAmountText] = useState("");
   const [cutoverDate, setCutoverDate] = useState(() => todayIso());
   const [notes, setNotes] = useState("");
@@ -983,6 +1097,10 @@ function SetOpeningBalanceModal({
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
+      pushToast({
+        message: `Starting balance saved for ${account.name}`,
+        tone: "success",
+      });
       onClose();
     },
     onError: (err: unknown) => {
@@ -1001,8 +1119,8 @@ function SetOpeningBalanceModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="max-w-md w-full rounded-2xl border border-white/[0.06] bg-[#12161F] p-5 space-y-4">
+    <div className="animate-backdrop-fade fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="animate-panel-fade max-w-md w-full rounded-2xl border border-white/[0.08] bg-[#12161F] p-5 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-100">Set Starting Balance</h2>
@@ -1183,15 +1301,15 @@ function StatementTransactionsExpandedRow({
   return (
     <tr className="bg-[#0F131B]">
       <td colSpan={8} className="px-6 py-4">
-        <div className="space-y-3">
+        <div className="animate-panel-fade space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="text-slate-300 font-medium">
               Transactions in{" "}
               <span className="font-mono text-slate-100">{statement.filename}</span>
               <span className="ml-2 text-slate-500">
-                (Upload #{statement.upload_id} · {statement.rows_total} raw rows:{" "}
-                {statement.rows_inserted} inserted, {statement.rows_merged} merged,{" "}
-                {statement.rows_queued} queued, {statement.rows_skipped} skipped)
+                ({statement.rows_total} raw rows: {statement.rows_inserted} inserted,{" "}
+                {statement.rows_merged} merged, {statement.rows_queued} queued,{" "}
+                {statement.rows_skipped} skipped)
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -1255,10 +1373,16 @@ function StatementTransactionsExpandedRow({
                           {tx.cycle_key}
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap">
-                          <TxTypeBadge txType={tx.tx_type} />
+                          <span className="inline-flex items-center gap-1.5 text-slate-300">
+                            <span
+                              className="h-1.5 w-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: TX_TYPE_LABEL[tx.tx_type].dot }}
+                            />
+                            <span>{TX_TYPE_LABEL[tx.tx_type].label}</span>
+                          </span>
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap">
-                          <StatusBadge status={tx.reconciliation_status} />
+                          <StatusDot status={tx.reconciliation_status} />
                         </td>
                         <td
                           className={`py-2 px-3 whitespace-nowrap text-right font-semibold tabular-nums ${
@@ -1289,6 +1413,7 @@ function EditAccountModal({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [name, setName] = useState(account.name);
   const [institution, setInstitution] = useState<Institution>(account.institution);
   const [accountType, setAccountType] = useState<AccountType>(account.account_type);
@@ -1299,11 +1424,12 @@ function EditAccountModal({
 
   const editMutation = useMutation({
     mutationFn: (payload: AccountPatch) => api.patchAccount(account.id, payload),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
+      pushToast({ message: `Updated ${updated.name}`, tone: "success" });
       onClose();
     },
     onError: (err: unknown) => {
@@ -1325,8 +1451,8 @@ function EditAccountModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="max-w-md w-full rounded-2xl border border-white/[0.06] bg-[#12161F] p-5 space-y-4">
+    <div className="animate-backdrop-fade fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="animate-panel-fade max-w-md w-full rounded-2xl border border-white/[0.08] bg-[#12161F] p-5 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-100">Edit Account</h2>
           <button

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowUpDown,
   Camera,
   Download,
   ExternalLink,
@@ -16,6 +17,8 @@ import type { LineItemType, ReceiptListItem, ReconStatus } from "../api/types";
 import { StatusDot } from "../components/Badges";
 import { getCategoryDotColor } from "../components/categoryColors";
 import { formatCents, formatIsoDate } from "../components/format";
+import { NumberTicker } from "../components/NumberTicker";
+import { useToast } from "../components/ToastContext";
 
 const LINE_ITEM_TYPE_STYLES: Record<LineItemType, { label: string; cls: string }> = {
   item: {
@@ -40,11 +43,15 @@ const LINE_ITEM_TYPE_STYLES: Record<LineItemType, { label: string; cls: string }
   },
 };
 
+type ReceiptSort = "date_desc" | "date_asc" | "amount_desc" | "amount_asc" | "merchant_asc";
+
 export function ReceiptsPage() {
+  const { pushToast } = useToast();
   const [search, setSearch] = useState("");
   const [accountFilter, setAccountFilter] = useState<string>("");
   const [cycleFilter, setCycleFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<ReconStatus | "">("");
+  const [sortBy, setSortBy] = useState<ReceiptSort>("date_desc");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
@@ -70,7 +77,7 @@ export function ReceiptsPage() {
 
   const filteredReceipts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allReceipts.filter((r) => {
+    const list = allReceipts.filter((r) => {
       if (accountFilter && String(r.account_id ?? "") !== accountFilter) return false;
       if (cycleFilter && r.cycle_key !== cycleFilter) return false;
       if (statusFilter && r.reconciliation_status !== statusFilter) return false;
@@ -90,7 +97,16 @@ export function ReceiptsPage() {
       }
       return true;
     });
-  }, [allReceipts, search, accountFilter, cycleFilter, statusFilter]);
+    return [...list].sort((a, b) => {
+      if (sortBy === "date_asc") return a.receipt_date.localeCompare(b.receipt_date);
+      if (sortBy === "amount_desc") return b.total_cents - a.total_cents;
+      if (sortBy === "amount_asc") return a.total_cents - b.total_cents;
+      if (sortBy === "merchant_asc") {
+        return a.merchant_name.localeCompare(b.merchant_name, undefined, { sensitivity: "base" });
+      }
+      return b.receipt_date.localeCompare(a.receipt_date);
+    });
+  }, [allReceipts, search, accountFilter, cycleFilter, statusFilter, sortBy]);
 
   useEffect(() => {
     const first = filteredReceipts[0];
@@ -163,7 +179,7 @@ export function ReceiptsPage() {
         <div className="rounded-2xl border border-white/[0.06] bg-[#12161F] p-5">
           <div className="text-xs text-slate-400">Receipt Total</div>
           <div className="mt-1.5 text-2xl font-semibold text-slate-100 tabular-nums">
-            {formatCents(stats.totalCents)}
+            <NumberTicker valueCents={stats.totalCents} />
           </div>
           <div className="mt-0.5 text-xs text-slate-500">Sum of matching archived receipts</div>
         </div>
@@ -231,6 +247,22 @@ export function ReceiptsPage() {
           <option value="unmatched_local">Unmatched</option>
           <option value="voided">Voided</option>
         </select>
+
+        <div className="relative inline-flex items-center">
+          <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 absolute left-3 pointer-events-none" />
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as ReceiptSort)}
+            aria-label="Sort receipts"
+            className="w-full sm:w-auto rounded-xl border border-white/[0.07] bg-[#12161F] pl-8 pr-3 py-2 text-xs text-slate-200"
+          >
+            <option value="date_desc">Newest first</option>
+            <option value="date_asc">Oldest first</option>
+            <option value="amount_desc">Highest total</option>
+            <option value="amount_asc">Lowest total</option>
+            <option value="merchant_asc">Merchant A–Z</option>
+          </select>
+        </div>
       </div>
 
       {/* Loading / Error / Empty States */}
@@ -336,7 +368,10 @@ export function ReceiptsPage() {
 
           {/* Right: Live Preview & Breakdown (Desktop split-pane) */}
           {selected && (
-            <div className="hidden lg:block lg:col-span-7 rounded-2xl border border-white/[0.06] bg-[#12161F] p-5 space-y-4">
+            <div
+              key={selected.id}
+              className="animate-panel-fade hidden lg:block lg:col-span-7 rounded-2xl border border-white/[0.06] bg-[#12161F] p-5 space-y-4"
+            >
               {/* Top Inspector Header */}
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-3.5 border-b border-white/[0.06]">
                 <div className="min-w-0 space-y-1">
@@ -380,6 +415,14 @@ export function ReceiptsPage() {
                   <a
                     href={api.receiptDownloadUrl(selected.id)}
                     download={selected.filename}
+                    onClick={() =>
+                      pushToast({
+                        message: "Downloading receipt",
+                        detail: selected.filename,
+                        tone: "info",
+                        durationMs: 2400,
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-[#0B0E14] hover:bg-emerald-400 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -483,7 +526,7 @@ export function ReceiptsPage() {
       {mobileSheetOpen && selected && (
         <div className="lg:hidden fixed inset-0 z-50 flex items-end">
           <div
-            className="fixed inset-0 bg-black/65 backdrop-blur-[2px]"
+            className="animate-backdrop-fade fixed inset-0 bg-black/65 backdrop-blur-[2px]"
             onClick={() => setMobileSheetOpen(false)}
             aria-hidden="true"
           />
@@ -491,7 +534,7 @@ export function ReceiptsPage() {
             role="dialog"
             aria-modal="true"
             aria-label={`Receipt ${selected.merchant_name}`}
-            className="relative z-10 w-full max-h-[90dvh] rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden safe-pb"
+            className="animate-sheet-responsive relative z-10 w-full max-h-[90dvh] rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden safe-pb"
           >
             <div className="mx-auto mt-2.5 mb-0.5 h-1 w-9 rounded-full bg-white/[0.18] shrink-0" />
             <div className="px-5 py-3.5 border-b border-white/[0.06] flex items-start justify-between gap-3">

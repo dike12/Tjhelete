@@ -1676,8 +1676,8 @@ function AddCategoryGroupModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="max-w-md w-full rounded-xl border border-[#1F2633] bg-[#12161F] p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+    <div className="animate-backdrop-fade fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="animate-panel-fade max-w-md w-full rounded-2xl border border-white/[0.08] bg-[#12161F] p-5 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-100">New Category Group</h2>
           <button
@@ -2032,8 +2032,8 @@ function EnvelopeMoveModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="max-w-md w-full rounded-xl border border-[#1F2633] bg-[#12161F] p-5 space-y-4">
+    <div className="animate-backdrop-fade fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="animate-panel-fade max-w-md w-full rounded-2xl border border-white/[0.08] bg-[#12161F] p-5 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-100 flex items-center gap-2">
             <ArrowRightLeft className="w-4 h-4 text-emerald-400" />
@@ -2146,6 +2146,7 @@ function AnnualPlanWorkspace({
   onYearChange: (next: number) => void;
 }) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [viewMode, setViewMode] = useState<PlanViewMode>("plan");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [editCell, setEditCell] = useState<PlanCellEditTarget | null>(null);
@@ -2180,10 +2181,17 @@ function AnnualPlanWorkspace({
         planned_cents: plannedCents,
         fill_forward_through_month: fillForward ? 12 : null,
       }),
-    onSuccess: (updated: AnnualPlanResponse) => {
+    onSuccess: (updated: AnnualPlanResponse, vars) => {
       setErrorMsg(null);
       setEditCell(null);
       queryClient.setQueryData(["annual-plan", year], updated);
+      pushToast({
+        message: `Updated ${vars.target.rowName}`,
+        detail: vars.fillForward
+          ? `Filled ${formatCents(vars.plannedCents)} forward through Dec`
+          : `${vars.target.cycleKey}: ${formatCents(vars.plannedCents)}`,
+        tone: "success",
+      });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
     },
     onError: (err: unknown) => {
@@ -2193,10 +2201,11 @@ function AnnualPlanWorkspace({
 
   const createStreamMutation = useMutation({
     mutationFn: () => api.createIncomeStream({ name: newStreamName.trim() }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       setNewStreamName("");
       setShowAddStream(false);
       setErrorMsg(null);
+      pushToast({ message: `Added income stream ${created.name}`, tone: "success" });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan", year] });
     },
     onError: (err: unknown) => {
@@ -2984,13 +2993,16 @@ function YtdBarCard({
         <span className="text-slate-300 font-semibold tabular-nums">{pct}%</span>
       </div>
       <div className="text-sm font-semibold text-slate-100 tabular-nums">
-        {formatCents(actualCents)}{" "}
+        <NumberTicker valueCents={actualCents} />{" "}
         <span className="text-xs font-normal text-slate-500">
           / {formatCents(planCents)} plan
         </span>
       </div>
       <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
-        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   );
@@ -3022,8 +3034,8 @@ function PlanCellEditorModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="max-w-sm w-full rounded-xl border border-[#1F2633] bg-[#12161F] p-5 space-y-4">
+    <div className="animate-backdrop-fade fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="animate-panel-fade max-w-sm w-full rounded-2xl border border-white/[0.08] bg-[#12161F] p-5 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold text-slate-100">{target.rowName}</h2>

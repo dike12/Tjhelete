@@ -106,7 +106,7 @@ export function BudgetLegendDrawer({
     <div className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-[2px] transition-opacity"
+        className="animate-backdrop-fade fixed inset-0 bg-black/60 backdrop-blur-[2px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -116,7 +116,7 @@ export function BudgetLegendDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="budget-legend-title"
-        className="relative z-10 flex max-h-[88dvh] md:max-h-none md:h-full w-full md:max-w-xl flex-col rounded-t-3xl md:rounded-none border-t md:border-t-0 md:border-l border-white/[0.1] md:border-white/[0.08] bg-[#0F131B] text-slate-100 shadow-2xl overflow-hidden"
+        className="animate-sheet-responsive relative z-10 flex max-h-[88dvh] md:max-h-none md:h-full w-full md:max-w-xl flex-col rounded-t-3xl md:rounded-none border-t md:border-t-0 md:border-l border-white/[0.1] md:border-white/[0.08] bg-[#0F131B] text-slate-100 shadow-2xl overflow-hidden"
       >
         <div className="md:hidden mx-auto mt-2.5 mb-0.5 h-1 w-9 rounded-full bg-white/[0.18] shrink-0" />
         {/* Top Header */}

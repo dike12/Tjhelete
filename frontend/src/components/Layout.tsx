@@ -282,7 +282,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {moreOpen && (
         <div className="md:hidden fixed inset-0 z-40 flex items-end">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
+            className="animate-backdrop-fade fixed inset-0 bg-black/60 backdrop-blur-[2px]"
             onClick={() => setMoreOpen(false)}
             aria-hidden="true"
           />
@@ -290,7 +290,7 @@ export function Layout({ children }: { children: ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-label="More options"
-            className="relative z-10 w-full rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl safe-pb"
+            className="animate-sheet-responsive relative z-10 w-full rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl safe-pb"
           >
             <div className="mx-auto mt-2.5 mb-1 h-1 w-9 rounded-full bg-white/[0.18]" />
             <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.06]">
