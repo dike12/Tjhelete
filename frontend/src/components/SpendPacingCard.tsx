@@ -460,13 +460,13 @@ export function SpendPacingCard({
           <div
             role="tablist"
             aria-label="Budget analytics views"
-            className="inline-flex items-center rounded-full border border-white/[0.06] bg-[#0B0E14] p-0.5 text-[11px]"
+            className="inline-flex items-center rounded-full border border-white/[0.06] bg-[#0B0E14] p-0.5 text-[11px] max-w-full overflow-x-auto no-scrollbar"
           >
             {(
               [
-                { id: "pacing", label: "Spend Pacing" },
-                { id: "sankey", label: "Cash-Flow" },
-                { id: "heatmap", label: "Daily Heatmap" },
+                { id: "pacing", label: "Pacing", fullLabel: "Spend Pacing" },
+                { id: "sankey", label: "Cash-Flow", fullLabel: "Cash-Flow" },
+                { id: "heatmap", label: "Heatmap", fullLabel: "Daily Heatmap" },
               ] as const
             ).map((t) => (
               <button
@@ -475,13 +475,14 @@ export function SpendPacingCard({
                 role="tab"
                 aria-selected={activeTab === t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`rounded-full px-2.5 sm:px-3 py-1 font-medium transition-all duration-200 ${
+                className={`rounded-full px-2.5 sm:px-3 py-1 font-medium whitespace-nowrap transition-all duration-200 ${
                   activeTab === t.id
                     ? "bg-white/[0.11] text-slate-100 shadow-sm"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                {t.label}
+                <span className="sm:hidden">{t.label}</span>
+                <span className="hidden sm:inline">{t.fullLabel}</span>
               </button>
             ))}
           </div>
@@ -759,8 +760,8 @@ export function SpendPacingCard({
             <div
               className={`grid gap-1.5 tabular-nums ${
                 isFull
-                  ? "grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2"
-                  : "grid-cols-6 sm:grid-cols-10"
+                  ? "grid-cols-3 sm:grid-cols-6 lg:grid-cols-8 gap-2"
+                  : "grid-cols-5 sm:grid-cols-10"
               }`}
             >
               {analytics.heatmapDays.map((day) => {
@@ -865,9 +866,9 @@ export function SpendPacingCard({
         {renderCardBody(false)}
       </div>
 
-      {/* Full-Screen Analytics Modal */}
+      {/* Full-Screen Analytics Modal (edge-to-edge on phone, centered modal on desktop) */}
       {expanded && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6">
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-6">
           <div
             className="animate-backdrop-fade fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setExpanded(false)}
@@ -877,7 +878,7 @@ export function SpendPacingCard({
             role="dialog"
             aria-modal="true"
             aria-label="Expanded Budget Analytics"
-            className="animate-panel-fade relative z-10 w-full max-w-6xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-white/[0.1] bg-[#12161F] p-5 sm:p-7 shadow-2xl space-y-5"
+            className="animate-panel-fade relative z-10 w-full h-[100dvh] sm:h-auto sm:max-w-6xl sm:max-h-[92dvh] overflow-y-auto rounded-none sm:rounded-3xl border-0 sm:border sm:border-white/[0.1] bg-[#12161F] p-4 sm:p-7 safe-pt safe-pb shadow-2xl space-y-5"
           >
             {renderCardBody(true)}
           </div>
@@ -975,7 +976,69 @@ function SankeyFlowChart({
 
   return (
     <div className="space-y-3">
-      <div className={expanded ? "w-full overflow-x-auto" : "w-full"}>
+      {/* Mobile-native Proportional Stacked Flow Bar + Tappable Rows (< 640px) */}
+      <div className="sm:hidden space-y-3">
+        {/* Stacked horizontal proportion bar */}
+        <div className="h-3 w-full rounded-full bg-white/[0.06] overflow-hidden flex gap-0.5">
+          {visibleNodes.map((n) => {
+            const widthPct = Math.max(2, (n.amountCents / sumAmounts) * 100);
+            const dimmed = hoveredId !== null && hoveredId !== n.id;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                aria-label={`${n.label}: ${formatCents(n.amountCents)} (${n.pct}%)`}
+                onClick={() => onHover(hoveredId === n.id ? null : n.id)}
+                className="h-full transition-opacity duration-150 first:rounded-l-full last:rounded-r-full"
+                style={{
+                  width: `${widthPct}%`,
+                  backgroundColor: n.color,
+                  opacity: dimmed ? 0.3 : 1,
+                }}
+              />
+            );
+          })}
+        </div>
+
+        {/* Clean tappable mobile rows (always legible on 360px–430px phones) */}
+        <div className="rounded-xl border border-white/[0.06] bg-[#0B0E14] divide-y divide-white/[0.05] overflow-hidden">
+          {visibleNodes.map((n) => {
+            const isSelected = hoveredId === n.id;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onHover(isSelected ? null : n.id)}
+                className={`w-full text-left px-3 py-2.5 transition-colors tabular-nums ${
+                  isSelected ? "bg-white/[0.05]" : "active:bg-white/[0.03]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="flex items-center gap-2 min-w-0 font-medium text-slate-100">
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: n.color }}
+                    />
+                    <span className="truncate">{n.label}</span>
+                  </span>
+                  <span className="shrink-0 font-semibold text-slate-100">
+                    {formatCents(n.amountCents)}{" "}
+                    <span className="font-normal text-slate-400">({n.pct}%)</span>
+                  </span>
+                </div>
+                {n.subtitle && (
+                  <div className="mt-0.5 pl-4 text-[11px] text-slate-500 truncate">
+                    {n.subtitle}
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Tablet / Desktop SVG Sankey Diagram (>= 640px) */}
+      <div className={expanded ? "hidden sm:block w-full overflow-x-auto" : "hidden sm:block w-full"}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="w-full h-auto block"
@@ -1093,8 +1156,8 @@ function SankeyFlowChart({
         </div>
       )}
 
-      {/* Fixed-height Hover Inspector Bar (never mounts/unmounts so layout never shifts) */}
-      <div className="min-h-[38px] rounded-xl border border-white/[0.06] bg-[#0B0E14] px-3.5 py-2 flex items-center justify-between gap-2 text-xs tabular-nums">
+      {/* Fixed-height Hover Inspector Bar (tablet/desktop; mobile already shows full details inline) */}
+      <div className="hidden sm:flex min-h-[38px] rounded-xl border border-white/[0.06] bg-[#0B0E14] px-3.5 py-2 items-center justify-between gap-2 text-xs tabular-nums">
         {hovered ? (
           <>
             <span className="flex items-center gap-2 text-slate-200 min-w-0">
@@ -1116,11 +1179,11 @@ function SankeyFlowChart({
         )}
       </div>
 
-      {/* Full-Screen Detailed Breakdown Grid */}
+      {/* Full-Screen Detailed Breakdown Grid (desktop/tablet; mobile shows full list above) */}
       {expanded && (
         <div
           onMouseLeave={() => onHover(null)}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-white/[0.06]"
+          className="hidden sm:grid grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-white/[0.06]"
         >
           {nodes.map((n) => {
             const isHovered = hoveredId === n.id;

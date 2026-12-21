@@ -364,10 +364,25 @@ export function LedgerPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [expandedId, splittingTx, showPayeeRules, showMobileFilters]);
 
-  const activeMobileFilterCount = (accountId ? 1 : 0) + (statusFilter ? 1 : 0);
+  const isCustomSort = sortCol !== "date" || sortDir !== "desc";
+  const activeMobileFilterCount =
+    (accountId ? 1 : 0) + (statusFilter ? 1 : 0) + (isCustomSort ? 1 : 0);
 
   const groupedMobileItems = useMemo(() => {
-    const groupsList: { date: string; items: LedgerDisplayItem[] }[] = [];
+    if (sortCol !== "date") {
+      if (displayItems.length === 0) return [];
+      const headerLabel =
+        sortCol === "amount"
+          ? sortDir === "asc"
+            ? "Sorted by Largest Outflow"
+            : "Sorted by Largest Inflow"
+          : sortDir === "asc"
+            ? "Sorted by Merchant (A–Z)"
+            : "Sorted by Merchant (Z–A)";
+      return [{ key: `${sortCol}-${sortDir}`, label: headerLabel, isDateGroup: false, items: displayItems }];
+    }
+
+    const groupsList: { key: string; label: string; isDateGroup: boolean; items: LedgerDisplayItem[] }[] = [];
     for (const item of displayItems) {
       const itemDate =
         item.kind === "paired_transfer"
@@ -376,14 +391,19 @@ export function LedgerPage() {
             ? item.expense.effective_date
             : item.tx.effective_date;
       const last = groupsList[groupsList.length - 1];
-      if (last && last.date === itemDate) {
+      if (last && last.key === itemDate) {
         last.items.push(item);
       } else {
-        groupsList.push({ date: itemDate, items: [item] });
+        groupsList.push({
+          key: itemDate,
+          label: formatIsoDate(itemDate),
+          isDateGroup: true,
+          items: [item],
+        });
       }
     }
     return groupsList;
-  }, [displayItems]);
+  }, [displayItems, sortCol, sortDir]);
 
   const selectedDisplayItem = useMemo<LedgerDisplayItem | null>(() => {
     if (expandedId === null) return null;
@@ -660,9 +680,9 @@ export function LedgerPage() {
           </div>
         ) : (
           groupedMobileItems.map((group) => (
-            <div key={group.date} className="space-y-1.5">
+            <div key={group.key} className="space-y-1.5">
               <div className="px-1 text-[11px] font-semibold text-slate-500">
-                {formatIsoDate(group.date)}
+                {group.label}
               </div>
               <div className="rounded-2xl border border-white/[0.06] bg-[#12161F] divide-y divide-white/[0.05] overflow-hidden">
                 {group.items.map((item) => {
@@ -803,6 +823,14 @@ export function LedgerPage() {
                             className="h-1.5 w-1.5 rounded-full shrink-0"
                             style={{ backgroundColor: dotColor }}
                           />
+                          {!group.isDateGroup && (
+                            <>
+                              <span className="tabular-nums shrink-0">
+                                {formatIsoDate(tx.effective_date)}
+                              </span>
+                              <span>·</span>
+                            </>
+                          )}
                           <span className="truncate">{subtitleLabel}</span>
                           <span>·</span>
                           <span className="truncate">{accName}</span>
@@ -1302,6 +1330,28 @@ export function LedgerPage() {
                   <option value="voided">Voided</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-slate-400 mb-1.5">Sort By</label>
+                <select
+                  value={`${sortCol}:${sortDir}`}
+                  onChange={(e) => {
+                    const [c, d] = e.target.value.split(":") as [
+                      "date" | "merchant" | "amount",
+                      "asc" | "desc",
+                    ];
+                    setSortCol(c);
+                    setSortDir(d);
+                  }}
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#12161F] px-3 py-2.5 text-xs text-slate-100"
+                >
+                  <option value="date:desc">Date (Newest first)</option>
+                  <option value="date:asc">Date (Oldest first)</option>
+                  <option value="amount:asc">Amount (Largest spend first)</option>
+                  <option value="amount:desc">Amount (Largest inflow first)</option>
+                  <option value="merchant:asc">Merchant (A–Z)</option>
+                  <option value="merchant:desc">Merchant (Z–A)</option>
+                </select>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -1322,6 +1372,8 @@ export function LedgerPage() {
                   onClick={() => {
                     setAccountId("");
                     setStatusFilter("");
+                    setSortCol("date");
+                    setSortDir("desc");
                   }}
                   className="rounded-full border border-white/[0.08] px-4 py-2 text-slate-300"
                 >

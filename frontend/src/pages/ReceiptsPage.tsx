@@ -147,7 +147,7 @@ export function ReceiptsPage() {
             Saved Receipts
           </h1>
           <p className="md:hidden text-xs text-slate-400 tabular-nums">
-            {filteredReceipts.length} shown · {formatCents(stats.totalCents)}
+            {filteredReceipts.length} shown · <NumberTicker valueCents={stats.totalCents} />
           </p>
           <p className="hidden md:block text-xs text-slate-400 mt-0.5">
             Browse, search, preview, and download archived receipt PDFs and photos
@@ -196,8 +196,8 @@ export function ReceiptsPage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row gap-2.5">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -212,7 +212,7 @@ export function ReceiptsPage() {
           value={accountFilter}
           onChange={(e) => setAccountFilter(e.target.value)}
           aria-label="Filter by account"
-          className="hidden sm:block rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
+          className="hidden sm:block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
         >
           <option value="">All Accounts</option>
           {(accountsQuery.data ?? []).map((acc) => (
@@ -226,7 +226,7 @@ export function ReceiptsPage() {
           value={cycleFilter}
           onChange={(e) => setCycleFilter(e.target.value)}
           aria-label="Filter by cycle"
-          className="hidden sm:block rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200 tabular-nums"
+          className="hidden sm:block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200 tabular-nums"
         >
           <option value="">All Cycles</option>
           {availableCycles.map((c) => (
@@ -240,7 +240,7 @@ export function ReceiptsPage() {
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as ReconStatus | "")}
           aria-label="Filter by status"
-          className="hidden sm:block rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
+          className="hidden sm:block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
         >
           <option value="">All Statuses</option>
           <option value="reconciled">Reconciled</option>
@@ -248,13 +248,13 @@ export function ReceiptsPage() {
           <option value="voided">Voided</option>
         </select>
 
-        <div className="relative inline-flex items-center">
+        <div className="relative inline-flex items-center shrink-0 w-full sm:w-auto">
           <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 absolute left-3 pointer-events-none" />
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as ReceiptSort)}
             aria-label="Sort receipts"
-            className="w-full sm:w-auto rounded-xl border border-white/[0.07] bg-[#12161F] pl-8 pr-3 py-2 text-xs text-slate-200"
+            className="w-full sm:w-auto whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] pl-8 pr-3 py-2 text-xs text-slate-200"
           >
             <option value="date_desc">Newest first</option>
             <option value="date_asc">Oldest first</option>
@@ -574,6 +574,14 @@ export function ReceiptsPage() {
                 <a
                   href={api.receiptDownloadUrl(selected.id)}
                   download={selected.filename}
+                  onClick={() =>
+                    pushToast({
+                      message: "Downloading receipt",
+                      detail: selected.filename,
+                      tone: "info",
+                      durationMs: 2400,
+                    })
+                  }
                   className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-500 py-2 text-xs font-semibold text-[#0B0E14]"
                 >
                   <Download className="w-3.5 h-3.5" />

@@ -122,7 +122,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed bottom-20 md:bottom-5 right-4 md:right-5 z-[70] flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)] sm:max-w-sm"
+        className="pointer-events-none fixed bottom-20 md:bottom-5 inset-x-4 sm:inset-x-auto sm:right-5 z-[70] flex flex-col items-center sm:items-end gap-2 sm:max-w-sm"
       >
         {toasts.map((toast) => {
           const style = TONE_STYLES[toast.tone];
