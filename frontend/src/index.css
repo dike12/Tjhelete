@@ -29,3 +29,105 @@
 .safe-pt {
   padding-top: env(safe-area-inset-top);
 }
+
+/* Transitions.dev & beUI / Arc UI motion primitives */
+@keyframes uiToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes uiSheetRight {
+  from {
+    opacity: 0.6;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes uiSheetUp {
+  from {
+    opacity: 0.6;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiPanelFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-toast-in {
+  animation: uiToastIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-backdrop-fade {
+  animation: uiBackdropFade 0.18s ease-out both;
+}
+
+.animate-sheet-responsive {
+  animation: uiSheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 768px) {
+  .animate-sheet-responsive {
+    animation: uiSheetRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+.animate-panel-fade {
+  animation: uiPanelFade 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.collapse-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.collapse-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.collapse-grid > div {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-in,
+  .animate-backdrop-fade,
+  .animate-sheet-responsive,
+  .animate-panel-fade {
+    animation: none;
+  }
+  .collapse-grid {
+    transition: none;
+  }
+}

@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -33,7 +36,9 @@ import type {
 import { StatusDot } from "../components/Badges";
 import { LegendHelpButton } from "../components/BudgetLegendContext";
 import { getCategoryDotColor } from "../components/categoryColors";
+import { NumberTicker } from "../components/NumberTicker";
 import { SplitEditorModal } from "../components/SplitEditorModal";
+import { useToast } from "../components/ToastContext";
 import { LEGEND_SECTION_IDS } from "../content/budgetLegend";
 import {
   currentCycleKey,
@@ -56,7 +61,18 @@ export function LedgerPage() {
   const [splittingTx, setSplittingTx] = useState<TransactionResponse | null>(null);
   const [showPayeeRules, setShowPayeeRules] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [sortCol, setSortCol] = useState<"date" | "merchant" | "amount">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  function toggleSort(col: "date" | "merchant" | "amount") {
+    if (sortCol === col) {
+      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setSortCol(col);
+      setSortDir(col === "merchant" ? "asc" : "desc");
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -252,8 +268,43 @@ export function LedgerPage() {
       consumed.add(tx.id);
       items.push({ kind: "single", key: `tx-${tx.id}`, tx });
     }
-    return items;
-  }, [transactions, accountId]);
+
+    const dirMul = sortDir === "asc" ? 1 : -1;
+    const itemDate = (it: LedgerDisplayItem) =>
+      it.kind === "paired_transfer"
+        ? it.outflow.effective_date
+        : it.kind === "paired_refund"
+          ? it.expense.effective_date
+          : it.tx.effective_date;
+    const itemMerchant = (it: LedgerDisplayItem) =>
+      it.kind === "paired_transfer"
+        ? `${it.outflow.merchant_raw} ${it.inflow.merchant_raw}`
+        : it.kind === "paired_refund"
+          ? it.expense.merchant_raw
+          : it.tx.merchant_raw;
+    const itemAmount = (it: LedgerDisplayItem) =>
+      it.kind === "paired_transfer"
+        ? Math.abs(it.outflow.amount_cents)
+        : it.kind === "paired_refund"
+          ? 0
+          : it.tx.amount_cents;
+
+    return [...items].sort((a, b) => {
+      if (sortCol === "amount") {
+        const diff = itemAmount(a) - itemAmount(b);
+        if (diff !== 0) return diff * dirMul;
+      } else if (sortCol === "merchant") {
+        const cmp = itemMerchant(a).localeCompare(itemMerchant(b), undefined, {
+          sensitivity: "base",
+        });
+        if (cmp !== 0) return cmp * dirMul;
+      } else {
+        const cmp = itemDate(a).localeCompare(itemDate(b));
+        if (cmp !== 0) return cmp * dirMul;
+      }
+      return itemDate(b).localeCompare(itemDate(a));
+    });
+  }, [transactions, accountId, sortCol, sortDir]);
 
   useEffect(() => {
     if (pendingJumpId === null) return;
@@ -418,7 +469,7 @@ export function LedgerPage() {
         <div className="rounded-2xl border border-white/[0.06] bg-[#12161F] p-3.5 sm:p-5">
           <div className="text-[11px] sm:text-xs text-slate-400">Net Spend</div>
           <div className="mt-1 sm:mt-1.5 text-lg sm:text-3xl font-semibold tracking-tight tabular-nums text-slate-100">
-            {summary ? formatCents(summary.net_spend_cents) : "—"}
+            {summary ? <NumberTicker valueCents={summary.net_spend_cents} /> : "—"}
           </div>
           <div className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate">
             Expenses &amp; refunds
@@ -428,7 +479,11 @@ export function LedgerPage() {
         <div className="rounded-2xl border border-white/[0.06] bg-[#12161F] p-3.5 sm:p-5">
           <div className="text-[11px] sm:text-xs text-slate-400">Earned Income</div>
           <div className="mt-1 sm:mt-1.5 text-lg sm:text-3xl font-semibold tracking-tight tabular-nums text-emerald-400">
-            {summary ? formatCents(summary.earned_income_cents, "CAD", true) : "—"}
+            {summary ? (
+              <NumberTicker valueCents={summary.earned_income_cents} signed />
+            ) : (
+              "—"
+            )}
           </div>
           <div className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate">
             {summary && summary.stale_unmatched_count > 0 ? (
@@ -784,8 +839,64 @@ export function LedgerPage() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-white/[0.06] text-slate-500">
-                <th className="py-3 pl-5 pr-3 font-medium">Date</th>
-                <th className="py-3 px-3 font-medium">Merchant</th>
+                <th
+                  className="py-3 pl-5 pr-3 font-medium"
+                  aria-sort={
+                    sortCol === "date"
+                      ? sortDir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("date")}
+                    className={`inline-flex items-center gap-1 transition-colors hover:text-slate-200 ${
+                      sortCol === "date" ? "text-slate-200" : ""
+                    }`}
+                  >
+                    <span>Date</span>
+                    {sortCol === "date" ? (
+                      sortDir === "asc" ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <ArrowDown className="w-3 h-3 text-emerald-400" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-50" />
+                    )}
+                  </button>
+                </th>
+                <th
+                  className="py-3 px-3 font-medium"
+                  aria-sort={
+                    sortCol === "merchant"
+                      ? sortDir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("merchant")}
+                    className={`inline-flex items-center gap-1 transition-colors hover:text-slate-200 ${
+                      sortCol === "merchant" ? "text-slate-200" : ""
+                    }`}
+                  >
+                    <span>Merchant</span>
+                    {sortCol === "merchant" ? (
+                      sortDir === "asc" ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <ArrowDown className="w-3 h-3 text-emerald-400" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-50" />
+                    )}
+                  </button>
+                </th>
                 <th className="py-3 px-3 font-medium hidden sm:table-cell">Account</th>
                 <th className="py-3 px-3 font-medium">
                   <span className="inline-flex items-center gap-1">
@@ -796,7 +907,35 @@ export function LedgerPage() {
                     />
                   </span>
                 </th>
-                <th className="py-3 pl-3 pr-5 font-medium text-right">Amount</th>
+                <th
+                  className="py-3 pl-3 pr-5 font-medium text-right"
+                  aria-sort={
+                    sortCol === "amount"
+                      ? sortDir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("amount")}
+                    className={`inline-flex items-center gap-1 transition-colors hover:text-slate-200 ${
+                      sortCol === "amount" ? "text-slate-200" : ""
+                    }`}
+                  >
+                    <span>Amount</span>
+                    {sortCol === "amount" ? (
+                      sortDir === "asc" ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <ArrowDown className="w-3 h-3 text-emerald-400" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-50" />
+                    )}
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
@@ -1110,7 +1249,7 @@ export function LedgerPage() {
       {showMobileFilters && (
         <div className="md:hidden fixed inset-0 z-50 flex items-end">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
+            className="animate-backdrop-fade fixed inset-0 bg-black/60 backdrop-blur-[2px]"
             onClick={() => setShowMobileFilters(false)}
             aria-hidden="true"
           />
@@ -1118,7 +1257,7 @@ export function LedgerPage() {
             role="dialog"
             aria-modal="true"
             aria-label="Filter transactions"
-            className="relative z-10 w-full rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl safe-pb"
+            className="animate-sheet-responsive relative z-10 w-full rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl safe-pb"
           >
             <div className="mx-auto mt-2.5 mb-1 h-1 w-9 rounded-full bg-white/[0.18]" />
             <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.06]">
@@ -1313,6 +1452,7 @@ function TransactionDetailSheet({
   isPending: boolean;
 }) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
     tx.category_id !== null ? String(tx.category_id) : "",
   );
@@ -1385,6 +1525,10 @@ function TransactionDetailSheet({
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["payee-rules"] });
+      pushToast({
+        message: `Payee rule saved for ${tx.merchant_raw}`,
+        tone: "success",
+      });
     },
     onError: (err: unknown) => {
       onError(err instanceof ApiError ? err.message : "Failed to save payee rule.");
@@ -1395,6 +1539,7 @@ function TransactionDetailSheet({
     mutationFn: (ruleId: number) => api.deletePayeeRule(ruleId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["payee-rules"] });
+      pushToast({ message: "Payee rule removed", tone: "info" });
     },
     onError: (err: unknown) => {
       onError(err instanceof ApiError ? err.message : "Failed to remove payee rule.");
@@ -1409,7 +1554,7 @@ function TransactionDetailSheet({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px]"
+        className="animate-backdrop-fade fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -1417,7 +1562,7 @@ function TransactionDetailSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Transaction details for ${tx.merchant_raw}`}
-        className="fixed inset-x-0 bottom-0 top-auto max-h-[90dvh] rounded-t-3xl border-t md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:rounded-none md:border-t-0 md:border-l z-50 w-full md:max-w-md border-white/[0.1] md:border-white/[0.07] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden"
+        className="animate-sheet-responsive fixed inset-x-0 bottom-0 top-auto max-h-[90dvh] rounded-t-3xl border-t md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:rounded-none md:border-t-0 md:border-l z-50 w-full md:max-w-md border-white/[0.1] md:border-white/[0.07] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="md:hidden mx-auto mt-2.5 mb-0.5 h-1 w-9 rounded-full bg-white/[0.18] shrink-0" />
         {/* Sheet Header */}
@@ -1657,7 +1802,14 @@ function TransactionDetailSheet({
                     disabled={isPending}
                     onClick={() => {
                       setConfirmLockCycle(false);
-                      void onPatch({ cycle_key_locked: false }).catch(() => {});
+                      void onPatch({ cycle_key_locked: false })
+                        .then(() =>
+                          pushToast({
+                            message: "Billing cycle unlocked",
+                            tone: "info",
+                          }),
+                        )
+                        .catch(() => {});
                     }}
                     title="Unlock and restore natural 28th–27th cycle from transaction date"
                     className="inline-flex items-center gap-1 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
@@ -1695,7 +1847,15 @@ function TransactionDetailSheet({
                       disabled={isPending}
                       onClick={() => {
                         setConfirmLockCycle(false);
-                        void onPatch({ cycle_key: cycleInput.trim() }).catch(() => {});
+                        const targetCycle = cycleInput.trim();
+                        void onPatch({ cycle_key: targetCycle })
+                          .then(() =>
+                            pushToast({
+                              message: `Pinned to cycle ${targetCycle}`,
+                              tone: "success",
+                            }),
+                          )
+                          .catch(() => {});
                       }}
                       className="rounded-full bg-amber-400 px-3 py-1 text-xs font-semibold text-[#0B0E14] hover:bg-amber-300 disabled:opacity-50"
                     >
@@ -1809,6 +1969,11 @@ function TransactionDetailSheet({
                   notes: notesInput.trim() || null,
                 });
                 triggerSavedIndicator();
+                pushToast({
+                  message: `Saved ${tx.merchant_raw}`,
+                  detail: catObj?.name ? `Category: ${catObj.name}` : undefined,
+                  tone: "success",
+                });
               } catch {
                 // Error banner is handled by patchMutation.onError
               } finally {
@@ -2019,7 +2184,7 @@ function PairedTransferSheet({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px]"
+        className="animate-backdrop-fade fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -2027,7 +2192,7 @@ function PairedTransferSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Paired transfer ${fromName} to ${toName}`}
-        className="fixed inset-x-0 bottom-0 top-auto max-h-[90dvh] rounded-t-3xl border-t md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:rounded-none md:border-t-0 md:border-l z-50 w-full md:max-w-md border-white/[0.1] md:border-white/[0.07] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden"
+        className="animate-sheet-responsive fixed inset-x-0 bottom-0 top-auto max-h-[90dvh] rounded-t-3xl border-t md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:rounded-none md:border-t-0 md:border-l z-50 w-full md:max-w-md border-white/[0.1] md:border-white/[0.07] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="md:hidden mx-auto mt-2.5 mb-0.5 h-1 w-9 rounded-full bg-white/[0.18] shrink-0" />
         <div className="px-5 md:px-6 py-4 md:py-5 border-b border-white/[0.06] flex items-start justify-between gap-3">
@@ -2100,7 +2265,7 @@ function PairedRefundSheet({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px]"
+        className="animate-backdrop-fade fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -2108,7 +2273,7 @@ function PairedRefundSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Waived or refunded transaction ${expense.merchant_raw}`}
-        className="fixed inset-x-0 bottom-0 top-auto max-h-[90dvh] rounded-t-3xl border-t md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:rounded-none md:border-t-0 md:border-l z-50 w-full md:max-w-md border-white/[0.1] md:border-white/[0.07] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden"
+        className="animate-sheet-responsive fixed inset-x-0 bottom-0 top-auto max-h-[90dvh] rounded-t-3xl border-t md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:rounded-none md:border-t-0 md:border-l z-50 w-full md:max-w-md border-white/[0.1] md:border-white/[0.07] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="md:hidden mx-auto mt-2.5 mb-0.5 h-1 w-9 rounded-full bg-white/[0.18] shrink-0" />
         <div className="px-5 md:px-6 py-4 md:py-5 border-b border-white/[0.06] flex items-start justify-between gap-3">

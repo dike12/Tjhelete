@@ -34,7 +34,9 @@ import type {
 import { InlineAmountInput } from "../components/InlineAmountInput";
 import { LegendHelpButton } from "../components/BudgetLegendContext";
 import { getCategoryDotColor } from "../components/categoryColors";
+import { NumberTicker } from "../components/NumberTicker";
 import { SpendPacingCard } from "../components/SpendPacingCard";
+import { useToast } from "../components/ToastContext";
 import { LEGEND_SECTION_IDS } from "../content/budgetLegend";
 import {
   centsToDollarInput,
@@ -157,6 +159,7 @@ function ActiveCycleWorkspace({
   onCycleChange: (next: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<number, boolean>>({});
   const [closeoutDismissed, setCloseoutDismissed] = useState(false);
@@ -203,14 +206,20 @@ function ActiveCycleWorkspace({
   const assignMutation = useMutation({
     mutationFn: ({ categoryId, assignedCents }: { categoryId: number; assignedCents: number }) =>
       api.putCategoryAssignment(cycle, categoryId, { assigned_cents: assignedCents }),
-    onSuccess: onBudgetSuccess,
+    onSuccess: (data) => {
+      onBudgetSuccess(data);
+      pushToast({ message: "Assignment updated", durationMs: 2200 });
+    },
     onError: onBudgetError,
   });
 
   const cardReserveMutation = useMutation({
     mutationFn: ({ accountId, assignedCents }: { accountId: number; assignedCents: number }) =>
       api.putCardReserveAssignment(cycle, accountId, { assigned_cents: assignedCents }),
-    onSuccess: onBudgetSuccess,
+    onSuccess: (data) => {
+      onBudgetSuccess(data);
+      pushToast({ message: "Card reserve updated", durationMs: 2200 });
+    },
     onError: onBudgetError,
   });
 
@@ -219,7 +228,10 @@ function ActiveCycleWorkspace({
       api.sweepBudget(cycle, {
         destination_category_id: sweepDestId ? Number(sweepDestId) : null,
       }),
-    onSuccess: onBudgetSuccess,
+    onSuccess: (data) => {
+      onBudgetSuccess(data);
+      pushToast({ message: "Swept leftover funds", tone: "success" });
+    },
     onError: onBudgetError,
   });
 
@@ -241,6 +253,7 @@ function ActiveCycleWorkspace({
     onSuccess: (data) => {
       setMoveModal(null);
       onBudgetSuccess(data);
+      pushToast({ message: "Moved envelope funds" });
     },
     onError: onBudgetError,
   });
@@ -262,6 +275,7 @@ function ActiveCycleWorkspace({
     onSuccess: () => {
       setErrorMsg(null);
       setEditingGroupId(null);
+      pushToast({ message: "Category group updated" });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
       void queryClient.invalidateQueries({ queryKey: ["category-groups"] });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
@@ -274,6 +288,7 @@ function ActiveCycleWorkspace({
     onSuccess: () => {
       setErrorMsg(null);
       setConfirmDeleteGroupId(null);
+      pushToast({ message: "Category group deleted", tone: "info" });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
       void queryClient.invalidateQueries({ queryKey: ["category-groups"] });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
@@ -322,6 +337,7 @@ function ActiveCycleWorkspace({
     onSuccess: () => {
       setErrorMsg(null);
       setEditingCatId(null);
+      pushToast({ message: "Category saved" });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
       void queryClient.invalidateQueries({ queryKey: ["categories"] });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
@@ -341,6 +357,7 @@ function ActiveCycleWorkspace({
     onSuccess: () => {
       setErrorMsg(null);
       setConfirmDeleteCatId(null);
+      pushToast({ message: "Category deleted", tone: "info" });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
       void queryClient.invalidateQueries({ queryKey: ["categories"] });
       void queryClient.invalidateQueries({ queryKey: ["annual-plan"] });
@@ -481,13 +498,15 @@ function ActiveCycleWorkspace({
         </div>
       )}
 
-      {/* Copilot-style Cycle Spend Pacing Card + Lagged Income Cards */}
+      {/* EvilCharts Interactive Analytics Card + Lagged Income Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-8">
           {budget ? (
             <SpendPacingCard
+              cycleKey={budget.cycle_key}
               cycleStartDate={budget.cycle_start_date}
               cycleEndDate={budget.cycle_end_date}
+              priorIncomeCents={budget.prior_cycle_actual_income_cents}
               groups={budget.groups}
               envelopes={budget.envelopes}
               transactions={cycleTxQuery.data?.transactions ?? []}
@@ -503,13 +522,20 @@ function ActiveCycleWorkspace({
           )}
         </div>
 
-        <div className="lg:col-span-5 grid grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-4">
+        <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-4">
           <div className="rounded-2xl border border-white/[0.06] bg-[#12161F] p-3.5 sm:p-5 flex flex-col justify-between">
             <div className="text-[11px] sm:text-xs text-slate-400 truncate">
               Prior Income ({budget?.source_income_cycle_key ?? "—"})
             </div>
             <div className="mt-1 sm:mt-1.5 text-lg sm:text-2xl font-semibold text-emerald-400 tabular-nums">
-              {budget ? formatCents(budget.prior_cycle_actual_income_cents, "CAD", true) : "—"}
+              {budget ? (
+                <NumberTicker
+                  valueCents={budget.prior_cycle_actual_income_cents}
+                  signed
+                />
+              ) : (
+                "—"
+              )}
             </div>
             <div className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate">
               Funds {cycle}
@@ -525,7 +551,11 @@ function ActiveCycleWorkspace({
               />
             </div>
             <div className="mt-1 sm:mt-1.5 text-lg sm:text-2xl font-semibold text-sky-400 tabular-nums">
-              {budget ? formatCents(budget.next_cycle_holding_cents) : "—"}
+              {budget ? (
+                <NumberTicker valueCents={budget.next_cycle_holding_cents} />
+              ) : (
+                "—"
+              )}
             </div>
             <div className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate">
               Unlocks on the 28th
@@ -1477,50 +1507,52 @@ function ActiveCycleWorkspace({
         </div>
       </div>
 
-      {/* Collapsible Allocation Audit Log Drawer */}
+      {/* Collapsible Allocation Audit Log Drawer (Transitions.dev smooth height) */}
       {budget && (
-        <div className="rounded-xl border border-[#1F2633] bg-[#12161F] overflow-hidden">
+        <div className="rounded-2xl border border-white/[0.06] bg-[#12161F] overflow-hidden">
           <button
             type="button"
             onClick={() => setShowAuditLog((v) => !v)}
-            className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-300 hover:bg-[#171C27]"
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-300 hover:bg-white/[0.025] transition-colors"
           >
             <span className="inline-flex items-center gap-2">
               <History className="w-4 h-4 text-slate-400" />
               Allocation Audit Log ({budget.recent_events.length})
             </span>
-            {showAuditLog ? (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            )}
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                showAuditLog ? "rotate-180" : ""
+              }`}
+            />
           </button>
-          {showAuditLog && (
-            <div className="border-t border-[#1F2633] divide-y divide-[#1F2633] max-h-64 overflow-y-auto">
-              {budget.recent_events.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-slate-500">
-                  No allocation events recorded for {cycle} yet.
-                </div>
-              ) : (
-                budget.recent_events.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <span className="inline-block rounded bg-[#1A2130] px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-slate-300 mr-2">
-                        {ev.event_type}
-                      </span>
-                      <span className="text-slate-300">{ev.detail}</span>
-                    </div>
-                    <span className="shrink-0 tabular-nums text-slate-400">
-                      {formatCents(ev.amount_cents, "CAD", true)}
-                    </span>
+          <div className="collapse-grid" data-open={showAuditLog ? "true" : "false"}>
+            <div>
+              <div className="border-t border-white/[0.06] divide-y divide-white/[0.05] max-h-64 overflow-y-auto">
+                {budget.recent_events.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-slate-500">
+                    No allocation events recorded for {cycle} yet.
                   </div>
-                ))
-              )}
+                ) : (
+                  budget.recent_events.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="inline-block rounded bg-[#1A2130] px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-slate-300 mr-2">
+                          {ev.event_type}
+                        </span>
+                        <span className="text-slate-300">{ev.detail}</span>
+                      </div>
+                      <span className="shrink-0 tabular-nums text-slate-400">
+                        {formatCents(ev.amount_cents, "CAD", true)}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -3098,7 +3130,7 @@ function MobileCategorySheet({
   return (
     <div className="md:hidden fixed inset-0 z-50 flex items-end">
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
+        className="animate-backdrop-fade fixed inset-0 bg-black/60 backdrop-blur-[2px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -3106,7 +3138,7 @@ function MobileCategorySheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Category ${env.name}`}
-        className="relative z-10 w-full max-h-[88dvh] rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden safe-pb"
+        className="animate-sheet-responsive relative z-10 w-full max-h-[88dvh] rounded-t-3xl border-t border-white/[0.1] bg-[#0F131C] shadow-2xl flex flex-col overflow-hidden safe-pb"
       >
         <div className="mx-auto mt-2.5 mb-0.5 h-1 w-9 rounded-full bg-white/[0.18] shrink-0" />
         <div className="flex items-start justify-between gap-3 px-5 py-3.5 border-b border-white/[0.06]">

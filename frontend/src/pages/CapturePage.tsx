@@ -22,6 +22,8 @@ import type {
   TxType,
 } from "../api/types";
 import { VarianceBadge } from "../components/Badges";
+import { ExtractionTraceCard } from "../components/ExtractionTraceCard";
+import { useToast } from "../components/ToastContext";
 import {
   createInitialCategoryOrSplitDraft,
   InlineCategoryOrSplit,
@@ -101,8 +103,12 @@ export function CapturePage() {
 
 function ReceiptCaptureFlow() {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const sharedConsumedRef = useRef(false);
+  const extractStartRef = useRef<number | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [extractDurationMs, setExtractDurationMs] = useState<number | null>(null);
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
     queryFn: () => api.listAccounts(),
@@ -151,9 +157,19 @@ function ReceiptCaptureFlow() {
   const extractMutation = useMutation({
     mutationFn: (file: File) => api.extractReceipt(file),
     onSuccess: (data) => {
+      const elapsed =
+        extractStartRef.current !== null
+          ? Math.max(1, Math.round(performance.now() - extractStartRef.current))
+          : null;
+      setExtractDurationMs(elapsed);
       setErrorMsg(null);
       setSuccessMsg(null);
       setExtracted(data);
+      pushToast({
+        message: `Extracted ${data.merchant_name}`,
+        detail: `${formatCents(data.total_cents, data.currency)}${elapsed !== null ? ` · ${elapsed} ms` : ""}`,
+        tone: data.math_valid ? "success" : "warning",
+      });
       setShowMobilePreview(false);
       setShowMobileLines(false);
       setMerchantName(data.merchant_name);
@@ -268,14 +284,24 @@ function ReceiptCaptureFlow() {
     },
     onSuccess: (tx) => {
       setErrorMsg(null);
-      setSuccessMsg(
+      const msg =
         attachToTxId !== null
           ? `Receipt attached and reconciled (${tx.merchant_raw}).`
-          : `Receipt saved as unmatched local entry (${tx.merchant_raw}).`,
-      );
+          : `Receipt saved as unmatched local entry (${tx.merchant_raw}).`;
+      setSuccessMsg(msg);
+      pushToast({
+        message:
+          attachToTxId !== null
+            ? "Receipt attached & reconciled"
+            : "Receipt saved as unmatched entry",
+        detail: tx.merchant_raw,
+        tone: "success",
+      });
       setExtracted(null);
       setPreviewUrl(null);
       setPreviewKind(null);
+      setUploadedFileName(null);
+      setExtractDurationMs(null);
       setNotes("");
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
@@ -378,6 +404,10 @@ function ReceiptCaptureFlow() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     const isPdf =
       file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    setUploadedFileName(file.name);
+    setExtractDurationMs(null);
+    setExtracted(null);
+    extractStartRef.current = performance.now();
     setPreviewUrl(URL.createObjectURL(file));
     setPreviewKind(isPdf ? "pdf" : "image");
     extractMutation.mutate(file);
@@ -470,6 +500,15 @@ function ReceiptCaptureFlow() {
           </label>
         </div>
       </div>
+
+      {/* affectUI Extraction Pipeline Trace */}
+      <ExtractionTraceCard
+        isRunning={extractMutation.isPending}
+        fileName={uploadedFileName}
+        isPdf={previewKind === "pdf"}
+        durationMs={extractDurationMs}
+        extracted={extracted}
+      />
 
       {/* Side-by-side Verification Editor (collapsible preview on phone) */}
       {extracted && (

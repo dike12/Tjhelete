@@ -15,5 +15,24 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules")) {
+            if (id.includes("recharts") || id.includes("d3-") || id.includes("victory-vendor")) {
+              return "charts";
+            }
+            if (
+              id.includes("react-dom") ||
+              id.includes("react-router") ||
+              id.includes("@tanstack")
+            ) {
+              return "vendor";
+            }
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

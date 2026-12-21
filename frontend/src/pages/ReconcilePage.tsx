@@ -12,6 +12,7 @@ import {
   type ReceiptSplitOption,
 } from "../components/InlineCategoryOrSplit";
 import { formatCents, formatIsoDateWithYear, parseDollarsToCents } from "../components/format";
+import { useToast } from "../components/ToastContext";
 
 function parseReasons(rawJson: string): string[] {
   try {
@@ -27,6 +28,7 @@ function parseReasons(rawJson: string): string[] {
 
 export function ReconcilePage() {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const accountsQuery = useQuery({
@@ -88,8 +90,13 @@ export function ReconcilePage() {
         item_category_map: itemCategoryMap,
       });
     },
-    onSuccess: () => {
+    onSuccess: (merged) => {
       setErrorMsg(null);
+      pushToast({
+        message: "Merged & reconciled",
+        detail: merged.merchant_raw,
+        tone: "success",
+      });
       void queryClient.invalidateQueries({ queryKey: ["reconciliation-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
@@ -107,6 +114,10 @@ export function ReconcilePage() {
     mutationFn: (queueId: number) => api.insertQueueItem(queueId),
     onSuccess: () => {
       setErrorMsg(null);
+      pushToast({
+        message: "Kept bank row as separate transaction",
+        tone: "info",
+      });
       void queryClient.invalidateQueries({ queryKey: ["reconciliation-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["budget"] });
@@ -218,48 +229,64 @@ function QueueComparisonCard({
     [candidate, catSplitDraft, targetAbsCents, currency],
   );
 
+  const confidencePct = Math.max(0, Math.min(100, Math.round((item.match_score / 105) * 100)));
+
   return (
-    <div className="rounded-2xl border border-white/[0.06] bg-[#12161F] overflow-hidden">
-      {/* Card Header */}
-      <div className="px-4 py-3 border-b border-[#1F2633] bg-[#0F131B] flex flex-wrap items-center justify-between gap-2">
+    <div className="animate-panel-fade rounded-2xl border border-white/[0.06] bg-[#12161F] overflow-hidden">
+      {/* affectUI Approval Card Header */}
+      <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.06] bg-white/[0.015] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
           <VarianceBadge variance={item.variance_type} hasCandidate={candidate !== null} />
-          <span className="text-xs text-slate-400 tabular-nums">
-            Score: <strong className="text-slate-200">{item.match_score}/105</strong>
-          </span>
+          <div className="inline-flex items-center gap-2 text-xs text-slate-400 tabular-nums">
+            <span>
+              Confidence <strong className="text-slate-100">{item.match_score}/105</strong>
+            </span>
+            <span className="hidden sm:inline-block h-1.5 w-14 rounded-full bg-white/[0.08] overflow-hidden">
+              <span
+                className={`block h-full rounded-full ${
+                  confidencePct >= 80
+                    ? "bg-emerald-400"
+                    : confidencePct >= 55
+                      ? "bg-amber-400"
+                      : "bg-rose-400"
+                }`}
+                style={{ width: `${confidencePct}%` }}
+              />
+            </span>
+          </div>
           <span className="text-xs text-slate-500">· {accountName}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={onInsertSeparate}
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-40 transition-colors"
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            Keep Separate
+          </button>
           {candidate !== null && (
             <button
               type="button"
               disabled={isBusy || !catSplitValidation.valid}
               onClick={() => onMerge(candidate.id, catSplitDraft)}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-[#0B0E14] hover:bg-emerald-400 disabled:opacity-40"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-4 py-2 sm:py-1.5 text-xs font-semibold text-[#0B0E14] hover:bg-emerald-400 disabled:opacity-40 transition-colors"
             >
               <GitMerge className="w-3.5 h-3.5" />
-              Merge &amp; Reconcile
+              Approve &amp; Merge
             </button>
           )}
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={onInsertSeparate}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-40"
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            Keep Separate
-          </button>
         </div>
       </div>
 
-      {/* Side-by-Side Comparison */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#1F2633]">
+      {/* Side-by-Side Comparison Panels */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 p-4 sm:p-5">
         {/* Left: Bank Statement Row */}
-        <div className="lg:col-span-5 p-4 space-y-2">
+        <div className="lg:col-span-5 rounded-xl border border-white/[0.06] bg-[#0B0E14] p-4 space-y-2">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
-            Bank Statement Row
+            Cleared Bank Charge
           </div>
           <div className="text-base font-semibold text-slate-100">{item.merchant_raw}</div>
           <div className="flex items-baseline justify-between">
@@ -268,7 +295,7 @@ function QueueComparisonCard({
             </span>
             <span
               className={`text-lg font-semibold tabular-nums ${
-                item.amount_cents < 0 ? "text-rose-400" : "text-emerald-400"
+                item.amount_cents < 0 ? "text-slate-100" : "text-emerald-400"
               }`}
             >
               {formatCents(item.amount_cents, "CAD", true)}
@@ -279,7 +306,7 @@ function QueueComparisonCard({
               {reasons.map((reason, idx) => (
                 <span
                   key={idx}
-                  className="rounded bg-[#0B0E14] border border-[#1F2633] px-2 py-0.5 text-[11px] font-mono text-slate-400"
+                  className="rounded-md bg-[#12161F] border border-white/[0.07] px-2 py-0.5 text-[11px] font-mono text-slate-400"
                 >
                   {reason}
                 </span>
@@ -289,9 +316,15 @@ function QueueComparisonCard({
         </div>
 
         {/* Middle: Candidate Local Transaction */}
-        <div className="lg:col-span-4 p-4 space-y-2">
+        <div
+          className={`lg:col-span-4 rounded-xl border p-4 space-y-2 bg-[#0B0E14] ${
+            varianceDelta !== null && varianceDelta !== 0
+              ? "border-amber-500/25"
+              : "border-white/[0.06]"
+          }`}
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
-            Candidate Local Entry
+            Unmatched Local Receipt
           </div>
           {candidate ? (
             <>
@@ -302,12 +335,12 @@ function QueueComparisonCard({
                 <span className="text-xs text-slate-400 tabular-nums">
                   Occurred {formatIsoDateWithYear(candidate.occurred_date)}
                 </span>
-                <span className="text-lg font-semibold tabular-nums text-rose-400">
+                <span className="text-lg font-semibold tabular-nums text-amber-300">
                   {formatCents(candidate.amount_cents, candidate.currency, true)}
                 </span>
               </div>
               {varianceDelta !== null && varianceDelta !== 0 && (
-                <div className="text-xs text-amber-300 tabular-nums">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-[11px] font-medium text-amber-300 tabular-nums">
                   Settlement delta: {formatCents(varianceDelta, "CAD", true)}
                 </div>
               )}
@@ -334,7 +367,7 @@ function QueueComparisonCard({
         </div>
 
         {/* Right: Receipt Image / PDF Preview */}
-        <div className="lg:col-span-3 p-4 flex flex-col justify-center">
+        <div className="lg:col-span-3 flex flex-col justify-center">
           {candidate?.receipt ? (
             candidate.receipt.image_path.toLowerCase().endsWith(".pdf") ? (
               <a
