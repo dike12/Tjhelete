@@ -43,14 +43,6 @@
 /* Unified Midnight Slate styling for all native <select> controls & dropdown options (desktop + mobile) */
 select:not([multiple]) {
   color-scheme: dark;
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.55rem center;
-  background-size: 0.9rem 0.9rem;
-  padding-right: 1.9rem;
   transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
 }
 

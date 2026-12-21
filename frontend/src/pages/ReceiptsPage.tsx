@@ -212,7 +212,7 @@ export function ReceiptsPage() {
           value={accountFilter}
           onChange={(e) => setAccountFilter(e.target.value)}
           aria-label="Filter by account"
-          className="hidden sm:block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
+          className="hidden sm:inline-block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
         >
           <option value="">All Accounts</option>
           {(accountsQuery.data ?? []).map((acc) => (
@@ -226,7 +226,7 @@ export function ReceiptsPage() {
           value={cycleFilter}
           onChange={(e) => setCycleFilter(e.target.value)}
           aria-label="Filter by cycle"
-          className="hidden sm:block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200 tabular-nums"
+          className="hidden sm:inline-block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200 tabular-nums"
         >
           <option value="">All Cycles</option>
           {availableCycles.map((c) => (
@@ -240,7 +240,7 @@ export function ReceiptsPage() {
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as ReconStatus | "")}
           aria-label="Filter by status"
-          className="hidden sm:block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
+          className="hidden sm:inline-block shrink-0 whitespace-nowrap rounded-xl border border-white/[0.07] bg-[#12161F] px-3 py-2 text-xs text-slate-200"
         >
           <option value="">All Statuses</option>
           <option value="reconciled">Reconciled</option>
